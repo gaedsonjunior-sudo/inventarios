@@ -82,7 +82,7 @@
   var cacheDeptos = [];
   var cacheRegionais = [];
 
-  if (window.ChartDataLabels) {
+  if (window.Chart && window.ChartDataLabels) {
     Chart.register(ChartDataLabels);
   }
 
@@ -144,6 +144,7 @@
     }
   }
 
+  var inflight = {};
   async function rpc(name, params, opts) {
     opts = opts || {};
     var skipCache = opts.skipCache || name === 'api_produto_detalhe' || name === 'api_meta';
@@ -151,10 +152,18 @@
       var hit = cacheGet(name, params);
       if (hit !== null && hit !== undefined) return hit;
     }
-    var res = await sb.rpc(name, params || {});
-    if (res.error) throw new Error(res.error.message || JSON.stringify(res.error));
-    if (!skipCache) cacheSet(name, params, res.data);
-    return res.data;
+    // chamadas idênticas em andamento compartilham a mesma resposta (evita pedir 2x ao servidor)
+    var key = name + '|' + JSON.stringify(params || {});
+    if (inflight[key]) return inflight[key];
+    inflight[key] = (async function () {
+      var res = await sb.rpc(name, params || {});
+      if (res.error) throw new Error(res.error.message || JSON.stringify(res.error));
+      if (!skipCache) cacheSet(name, params, res.data);
+      return res.data;
+    })();
+    var limpa = function () { delete inflight[key]; };
+    inflight[key].then(limpa, limpa);
+    return inflight[key];
   }
 
   async function init() {
@@ -172,6 +181,15 @@
     sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
     setLoading(true);
     try {
+      // aquece o cache em paralelo: o refreshAll() logo abaixo encontra tudo pronto
+      var topN0 = parseInt((el('top-n-faltas') && el('top-n-faltas').value) || '10', 10);
+      var topNS0 = parseInt((el('top-n-sobras') && el('top-n-sobras').value) || '10', 10);
+      var warmed = [
+        ['api_dashboard', Object.assign({}, filterParams(), { p_top_faltas: topN0, p_top_sobras: topNS0 })],
+        ['api_matriz_lojas_mes', matrizFilterParams(matrizTipo)],
+        ['api_matriz_deptos_mes', matrizFilterParams(matrizDeptoTipo)]
+      ].map(function (w) { return { name: w[0], params: w[1], p: rpc(w[0], w[1]).catch(function () { return undefined; }) }; });
+      var cacheLimpo = false;
       META = await rpc('api_meta', {}, { skipCache: true });
       // Detecta nova importação e invalida cache automaticamente (sem ação do usuário)
       try {
@@ -180,11 +198,17 @@
         var cur = META && META.atualizado_em ? String(META.atualizado_em) : '';
         var curTotal = META && META.total != null ? String(META.total) : '';
         if ((cur && prev !== cur) || (curTotal && prevTotal !== curTotal)) {
-          cacheClearAll();
+          cacheClearAll(); cacheLimpo = true;
         }
         if (cur) localStorage.setItem('painel_atualizado_em', cur);
         if (curTotal) localStorage.setItem('painel_total_lanc', curTotal);
       } catch (e) {}
+      // base nova: o cache antigo foi limpo, mas o que acabou de chegar do servidor já é atual — recoloca
+      if (cacheLimpo) {
+        await Promise.all(warmed.map(function (w) {
+          return w.p.then(function (d) { if (d !== undefined) cacheSet(w.name, w.params, d); });
+        }));
+      }
       initFilters();
       if (el('header-sub')) el('header-sub').textContent = '';
       setAtualizado();
@@ -334,6 +358,9 @@
 
     try {
       // Prefer single RPC (faster); fallback to individuais
+      // dispara as matrizes já (em paralelo com o dashboard); os erros ficam guardados
+      var pMatriz = rpc('api_matriz_lojas_mes', matrizFilterParams(matrizTipo)).then(function (v) { return { v: v }; }, function (e) { return { e: e }; });
+      var pMatrizD = rpc('api_matriz_deptos_mes', matrizFilterParams(matrizDeptoTipo)).then(function (v) { return { v: v }; }, function (e) { return { e: e }; });
       var dash = null;
       try {
         dash = await rpc('api_dashboard', dashParams);
@@ -368,20 +395,12 @@
       }
 
       // Matrizes × meses (respeitam filtros globais)
-      try {
-        lastMatriz = await rpc('api_matriz_lojas_mes', matrizFilterParams(matrizTipo));
-        renderMatriz(lastMatriz);
-      } catch (e2) {
-        console.warn('matriz lojas', e2.message);
-        renderMatriz(null);
-      }
-      try {
-        lastMatrizDepto = await rpc('api_matriz_deptos_mes', matrizFilterParams(matrizDeptoTipo));
-        renderMatrizDepto(lastMatrizDepto);
-      } catch (e3) {
-        console.warn('matriz deptos', e3.message);
-        renderMatrizDepto(null);
-      }
+      var rm = await pMatriz;
+      if (rm.e) { console.warn('matriz lojas', rm.e.message); renderMatriz(null); }
+      else { lastMatriz = rm.v; renderMatriz(lastMatriz); }
+      var rd2 = await pMatrizD;
+      if (rd2.e) { console.warn('matriz deptos', rd2.e.message); renderMatrizDepto(null); }
+      else { lastMatrizDepto = rd2.v; renderMatrizDepto(lastMatrizDepto); }
 
       setAtualizado();
     } catch (err) {
@@ -497,6 +516,7 @@
   }
 
   function renderChart(meses) {
+    if (!window.Chart) return; // gráfico de evolução está oculto; para reativar, inclua chart.js no index.html
     var canvas = el('chart-evolucao');
     if (!canvas) return;
     var order = { jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12 };
