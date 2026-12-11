@@ -21,17 +21,16 @@
 html{background:var(--bg);color-scheme:light dark}
 body{font-family:'DM Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif!important;color:var(--text);-webkit-font-smoothing:antialiased;overflow-x:clip;
   background:radial-gradient(60% 40% at 0 0,var(--glow1),transparent 70%) no-repeat,radial-gradient(50% 35% at 100% 0,var(--glow2),transparent 70%) no-repeat,var(--bg)!important}
-:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+:focus-visible{outline:none;box-shadow:0 0 0 3px rgb(var(--acc-rgb)/.28)}
 input,select,button,textarea{font-family:inherit}
 input,select,textarea{background:var(--paper);color:var(--text);border-color:var(--field)}
 input::placeholder{color:var(--muted);opacity:.8}
-input:focus,select:focus{border-color:var(--acc);outline:3px solid var(--ring);outline-offset:0}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px rgb(var(--acc-rgb)/.28)}
 input[type=checkbox]{accent-color:var(--acc)}
 .text-white{color:var(--on-sec)}
 
 /* cabeçalho (30%) */
 header.sticky{background:var(--sec);border-color:transparent;backdrop-filter:none;color:var(--on-sec);padding-top:env(safe-area-inset-top,0)}
-header.sticky :focus-visible{outline-color:var(--on-sec)}
 header.sticky h1{color:var(--on-sec)}header.sticky #atualizado-em{color:var(--on-sec-muted)}
 header .logo-chip{background:var(--acc);color:var(--on-acc)}
 header .logo-chip svg{width:60%;height:60%}
@@ -40,6 +39,7 @@ header .logo-chip svg{width:60%;height:60%}
 /* botões principais = destaque (10%) */
 #btn-filters,#btn-apply,#btn-login,#btn-run{background:var(--acc);color:var(--on-acc);box-shadow:none}
 #btn-filters:hover,#btn-apply:hover,#btn-login:hover,#btn-run:not(:disabled):hover{filter:brightness(1.07)}
+#btn-filters:focus-visible,#btn-apply:focus-visible,#btn-login:focus-visible,#btn-run:focus-visible{box-shadow:0 0 0 2px var(--paper),0 0 0 5px rgb(var(--acc-rgb)/.55)}
 #filter-badge{background:var(--sec);color:var(--on-sec)}
 
 /* cartões e KPIs */
@@ -74,7 +74,13 @@ table thead th{color:var(--muted)}
 
 /* admin */
 #login>div,#panel>div,#report{background:var(--paper);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
-#panel input[type=file]{color:var(--muted)}
+/* campo de arquivo: o reset do Tailwind tira fundo e borda do botao nativo,
+   por isso ele sumia. Devolve campo e botao visiveis, nas cores do tema. */
+#panel input[type=file]{color:var(--muted);background:var(--paper);border:1px solid var(--field);border-radius:12px;padding:8px 10px}
+#panel input[type=file]::file-selector-button,
+#panel input[type=file]::-webkit-file-upload-button{appearance:none;-webkit-appearance:none;background:var(--sec);color:var(--on-sec);border:1px solid transparent;border-radius:10px;padding:7px 12px;margin-right:10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+#panel input[type=file]::file-selector-button:hover,
+#panel input[type=file]::-webkit-file-upload-button:hover{filter:brightness(1.12)}
 #prog-bar{background:var(--acc)}.bar{transition:width .2s ease}
 #panel a,#login a,#report a{color:var(--text);text-decoration:underline}
 #btn-run:disabled{opacity:.45}
