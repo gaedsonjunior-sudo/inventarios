@@ -102,6 +102,9 @@
     if (v > 0.5) return 'text-sobra font-medium';
     return 'text-slate-600';
   }
+  function tipoLabel(cod) {
+    return cod === 'N' ? 'Ajustes' : cod === 'T' ? 'TOP20/Negativos' : cod === 'I' ? 'Inv. Dept.' : cod;
+  }
   function el(id) { return document.getElementById(id); }
 
 
@@ -319,7 +322,7 @@
     if (filters.loja) chips.push({ k: 'loja', t: 'Loja: ' + filters.loja });
     if (filters.depto && filters.depto.length) chips.push({ k: 'depto', t: 'Depto: ' + filters.depto.join(', ') });
     if (filters.mes) chips.push({ k: 'mes', t: 'Mês: ' + filters.mes });
-    if (filters.tipo) chips.push({ k: 'tipo', t: 'Tipo: ' + filters.tipo });
+    if (filters.tipo) chips.push({ k: 'tipo', t: 'Tipo: ' + tipoLabel(filters.tipo) });
     if (filters.natureza) chips.push({ k: 'natureza', t: 'Natureza: ' + filters.natureza });
     if (filters.produto) chips.push({ k: 'produto', t: 'Produto: ' + filters.produto });
     box.innerHTML = chips.map(function (c) {
@@ -526,7 +529,7 @@
     var labels = meses.map(function (m) { return m.mes; });
     var key = evolTipo === 'ALL' ? 'total' : evolTipo;
     var data = meses.map(function (m) { return Number(m[key]) || 0; });
-    var label = evolTipo === 'ALL' ? 'Total' : evolTipo === 'N' ? 'Normal' : evolTipo === 'T' ? 'TOP20' : 'Inv. Dept.';
+    var label = evolTipo === 'ALL' ? 'Total' : evolTipo === 'N' ? 'Ajustes' : evolTipo === 'T' ? 'TOP20/Negativos' : 'Inv. Dept.';
 
     if (chartEvol) chartEvol.destroy();
     chartEvol = new Chart(canvas.getContext('2d'), {
@@ -716,8 +719,8 @@
     return '<div class="overflow-x-auto scrollbar-thin"><table class="rank-table w-full text-left">' +
       '<thead><tr class="text-[10px] text-slate-400 uppercase">' +
       '<th class="pb-2 font-medium col-name">' + nameLabel + '</th>' +
-      '<th class="pb-2 font-medium col-val">Ajuste</th>' +
-      '<th class="pb-2 font-medium col-val">TOP20</th>' +
+      '<th class="pb-2 font-medium col-val">Ajustes</th>' +
+      '<th class="pb-2 font-medium col-val" style="white-space:normal">TOP20/<wbr>Negativos</th>' +
       '<th class="pb-2 font-medium col-val">Inv.</th>' +
       '<th class="pb-2 font-medium col-val">Total</th>' +
       '</tr></thead><tbody>' +
@@ -736,7 +739,7 @@
       }).join('');
       var hist = (det.historico || []).map(function (h) {
         return '<tr class="border-t border-slate-50"><td class="py-1 text-xs">' + h.data + '</td><td class="py-1 text-xs">' + h.loja +
-          '</td><td class="py-1 text-xs">' + h.tipo + '</td><td class="py-1 text-xs text-right tabular-nums ' + moneyClass(h.valor) + '">' + fmtMoney(h.valor) + '</td></tr>';
+          '</td><td class="py-1 text-xs">' + tipoLabel(h.tipo) + '</td><td class="py-1 text-xs text-right tabular-nums ' + moneyClass(h.valor) + '">' + fmtMoney(h.valor) + '</td></tr>';
       }).join('');
       el('modal-title').textContent = det.produto || 'Produto';
       el('modal-body').innerHTML =
@@ -757,7 +760,7 @@
 
   function exportCsv() {
     var rows = [];
-    rows.push(['Tipo', 'Nome', 'Ajuste', 'TOP20', 'Inv', 'Total'].join(';'));
+    rows.push(['Tipo', 'Nome', 'Ajustes', 'TOP20/Negativos', 'Inv', 'Total'].join(';'));
     function add(tipo, list, key) {
       (list || []).forEach(function (r) {
         rows.push([tipo, r[key], r.N, r.T, r.I, r.total].join(';'));
