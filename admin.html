@@ -58,11 +58,12 @@
       </div>
       <label class="flex items-center gap-2 text-sm text-slate-700">
         <input type="checkbox" id="replace" class="rounded border-slate-300" />
-        Substituir base inteira (apaga lançamentos antes)
+        Substituir base inteira (apaga tudo antes)
       </label>
+      <p class="text-xs text-slate-500 -mt-2">Sem marcar: complementar - troca só os dias que vierem no arquivo e mantém o resto. Reimportar o mesmo dia não duplica.</p>
       <div class="bg-slate-50 rounded-xl p-3 text-xs text-slate-600">
         <p class="font-semibold text-slate-700 mb-1">Colunas esperadas</p>
-        Regional, Loja, Mês, Data, Cod Depto, Depto, Cod Produto, Produto, Cod Dcto, Especie, Real Perda Total Qtde, Real Perda Total R$
+        Código, Descricao, Dpto, Descrição Dpto, Cód Dcto, Unidade, Dt Mvto, Qtde, Valor (base RP One da Regional 7, sem Regional e sem Mês)
       </div>
       <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
         <p class="font-semibold">Checkpoint BI — Ourinhos · ago · Açougue · Inventário</p>
@@ -101,6 +102,25 @@
 <script>
 (function () {
   var CHUNK = 80; // menor: PostgREST direto tolera menos que Edge Function
+  var REGIONAL_PADRAO = 'Regional 7 - Lins'; // base gerada so da Regional 7, sem coluna Regional
+  function lojaExcluida(nome) {
+    var n = String(nome || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return n === 'assis' || n === '43' || n === '043' || /^43\b.*\bassis\b/.test(n); // 43 - Assis nao faz mais parte da Regional 7
+  }
+  // Base nova (RP One): Unidade vem so com o codigo da loja
+  var LOJAS_R7 = {
+    '039': 'Ourinhos', '041': 'Lins', '042': 'Lins Floriano',
+    '046': 'Promissão', '047': 'Lins Junqueira',
+    '049': 'Promissão Noroeste', '050': 'Marília', '079': 'Tupã'
+  };
+  function nomeLoja(v) {
+    var s = String(v ?? '').trim();
+    if (/^\d+$/.test(s)) {
+      var cod = s.padStart(3, '0');
+      return LOJAS_R7[cod] || cod;
+    }
+    return s;
+  }
   var sb = null;
   var DOCS = {
     '6416': { t: 'N', n: 'S' }, '6417': { t: 'N', n: 'F' },
@@ -278,18 +298,24 @@
 
   function mapColumns(header) {
     var aliases = {
-      regional: ['Regional'], loja: ['Loja'], mes: ['Mês', 'Mes'], data: ['Data'],
-      cod_depto: ['Cod Depto', 'Cód Depto'], depto: ['Depto', 'Departamento'],
-      cod_produto: ['Cod Produto', 'Cód Produto'], produto: ['Produto'],
+      regional: ['Regional'], loja: ['Loja', 'Unidade'], mes: ['Mês', 'Mes'],
+      data: ['Data', 'Dt Mvto'],
+      cod_depto: ['Cod Depto', 'Cód Depto', 'Dpto'],
+      depto: ['Depto', 'Departamento', 'Descrição Dpto', 'Descricao Dpto'],
+      cod_produto: ['Cod Produto', 'Cód Produto', 'Código', 'Codigo'],
+      produto: ['Produto', 'Descricao', 'Descrição'],
       cod_dcto: ['Cod Dcto', 'Cód Dcto', 'Cod Documento'],
       especie: ['Especie', 'Espécie'],
       qtde: ['Real Perda Total Qtde', 'Qtde', 'Quantidade'],
       valor: ['Real Perda Total R$', 'Valor', 'Real Perda Total']
     };
+    function norm(s) {
+      return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
     var col = {};
     header.forEach(function (h, i) {
       Object.keys(aliases).forEach(function (key) {
-        if (aliases[key].some(function (a) { return a.toLowerCase() === h.toLowerCase(); })) col[key] = i;
+        if (aliases[key].some(function (a) { return norm(a) === norm(h); })) col[key] = i;
       });
     });
     return col;
@@ -303,7 +329,7 @@
     $('report').classList.add('hidden');
 
     var cacheReg = {}, cacheLoja = {}, cacheDepto = {}, cacheProd = {};
-    var totalIn = 0, totalDup = 0, totalErr = 0;
+    var totalIn = 0, totalDup = 0, totalErr = 0, totalSkip = 0;
     var allErrs = [];
 
     try {
@@ -327,19 +353,30 @@
       var wb = XLSX.read(buf, { type: 'array', cellDates: true, cellText: false, raw: false });
       var aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
       if (!aoa.length) throw new Error('Planilha vazia');
-      var header = aoa[0].map(function (h) { return String(h || '').trim(); });
-      var col = mapColumns(header);
-      var missing = ['regional','loja','data','cod_produto','cod_dcto','qtde','valor'].filter(function (k) {
-        return col[k] === undefined;
+      // Acha a linha do cabecalho (export pode trazer titulo antes)
+      var col = null, headerIdx = -1;
+      for (var h = 0; h < Math.min(aoa.length, 30); h++) {
+        var tentativa = mapColumns((aoa[h] || []).map(function (x) { return String(x || '').trim(); }));
+        var faltam = ['loja','data','cod_produto','cod_dcto','qtde','valor'].filter(function (k) {
+          return tentativa[k] === undefined;
+        });
+        if (!faltam.length) { col = tentativa; headerIdx = h; break; }
+        if (!col) col = tentativa;
+      }
+      var missing = ['loja','data','cod_produto','cod_dcto','qtde','valor'].filter(function (k) {
+        return !col || col[k] === undefined;
       });
       if (missing.length) throw new Error('Colunas faltando: ' + missing.join(', '));
 
       var dataRows = [];
-      for (var i = 1; i < aoa.length; i++) {
+      for (var i = headerIdx + 1; i < aoa.length; i++) {
         var r = aoa[i];
         if (!r || !r.length) continue;
+        // Pula subcabecalho, linha de total e linhas vazias do export
+        if (r[col.cod_produto] === null || r[col.cod_produto] === undefined || String(r[col.cod_produto]).trim() === '') continue;
+        if (r[col.cod_dcto] === null || r[col.cod_dcto] === undefined || String(r[col.cod_dcto]).trim() === '') continue;
         dataRows.push({
-          regional: r[col.regional], loja: r[col.loja],
+          regional: col.regional !== undefined ? r[col.regional] : null, loja: nomeLoja(r[col.loja]),
           mes: col.mes !== undefined ? r[col.mes] : null,
           data: r[col.data],
           cod_depto: col.cod_depto !== undefined ? r[col.cod_depto] : null,
@@ -355,10 +392,33 @@
 
       setProg(10, 'Preparando lote…', dataRows.length.toLocaleString('pt-BR') + ' linhas');
 
-      if ($('replace').checked) {
+      var modoReplace = $('replace').checked;
+      var diasArquivo = [];
+      var apagadosDias = 0;
+      if (modoReplace) {
         setProg(11, 'Limpando base…', 'TRUNCATE (rápido) — aguarde');
         var clr = await sb.rpc('admin_clear_lancamentos');
         if (clr.error) throw clr.error;
+      } else {
+        // Complementar: troca somente os dias validos do arquivo,
+        // mantendo os demais dias. Reimportar o mesmo dia nao duplica.
+        var vistas = {};
+        dataRows.forEach(function (row) {
+          if (lojaExcluida(row.loja)) return;
+          if (!DOCS[String(row.cod_dcto ?? '').trim()]) return;
+          if (parseNum(row.valor) === null || parseNum(row.qtde) === null) return;
+          if (!String(row.loja || '').trim() || !String(row.depto || '').trim() || !String(row.cod_produto ?? '').trim()) return;
+          var d = parseDate(row.data);
+          if (d && !vistas[d]) { vistas[d] = true; diasArquivo.push(d); }
+        });
+        diasArquivo.sort();
+        if (!diasArquivo.length) throw new Error('Nenhuma linha válida no arquivo para importar');
+        setProg(11, 'Complementar: substituindo dia(s) do arquivo…',
+          diasArquivo.length.toLocaleString('pt-BR') + ' dia(s): ' + diasArquivo[0] +
+          (diasArquivo.length > 1 ? ' a ' + diasArquivo[diasArquivo.length - 1] : ''));
+        var del = await sb.rpc('admin_delete_lancamentos_datas', { p_datas: diasArquivo });
+        if (del.error) throw new Error('Não consegui preparar o complementar. Rode o SQL 4-filtros-somente-com-lancamentos.sql no Supabase e tente de novo. (' + del.error.message + ')');
+        apagadosDias = Number(del.data || 0);
       }
 
       var batchIns = await sb.from('import_batches').insert({
@@ -428,12 +488,13 @@
               if (allErrs.length < 50) allErrs.push('L' + row._line + ': data inválida');
               continue;
             }
-            var regional = String(row.regional || '').trim();
+            var regional = String(row.regional || '').trim() || REGIONAL_PADRAO;
             var loja = String(row.loja || '').trim();
             var depto = String(row.depto || '').trim();
             var codProd = String(row.cod_produto ?? '').trim();
             var produto = String(row.produto || '').trim();
-            if (!regional || !loja || !depto || !codProd) {
+            if (lojaExcluida(loja)) { totalSkip++; continue; }
+            if (!loja || !depto || !codProd) {
               totalErr++;
               if (allErrs.length < 50) allErrs.push('L' + row._line + ': campos obrigatórios vazios');
               continue;
@@ -557,7 +618,8 @@
         });
       } catch (e) {}
       renderReport({
-        lidas: dataRows.length, inseridos: totalIn, duplicados: totalDup, erros: totalErr,
+        lidas: dataRows.length, inseridos: totalIn, duplicados: totalDup, erros: totalErr, ignoradas: totalSkip,
+        modo: modoReplace ? 'Substituir base inteira' : 'Complementar', dias: diasArquivo, apagados_dias: apagadosDias,
         erros_detalhe: allErrs, file: file.name,
         por_documento: porDoc, checks: checks, aprovado: aprovado,
         resultado_inv: Math.round(resInv * 100) / 100
@@ -605,6 +667,9 @@
       '<div class="rounded-xl bg-amber-50 p-3"><p class="text-[10px] uppercase text-amber-600">Duplicadas</p><p class="text-lg font-bold text-amber-700">' + info.duplicados.toLocaleString('pt-BR') + '</p></div>' +
       '<div class="rounded-xl bg-red-50 p-3"><p class="text-[10px] uppercase text-red-600">Erros</p><p class="text-lg font-bold text-red-700">' + info.erros.toLocaleString('pt-BR') + '</p></div>' +
       '</div>' +
+      '<p class="text-xs text-slate-500">Modo: ' + info.modo +
+        (info.dias && info.dias.length ? ' · ' + info.dias.length.toLocaleString('pt-BR') + ' dia(s) substituído(s) (' + info.dias[0] + (info.dias.length > 1 ? ' a ' + info.dias[info.dias.length - 1] : '') + '), ' + Number(info.apagados_dias || 0).toLocaleString('pt-BR') + ' lançamento(s) anterior(es) apagado(s)' : '') + '</p>' +
+      (info.ignoradas ? '<p class="text-xs text-slate-500">Linhas da loja 43 - Assis ignoradas: ' + info.ignoradas.toLocaleString('pt-BR') + '</p>' : '') +
       '<div><h3 class="text-sm font-semibold mb-2">Checkpoint Ourinhos · ago · Açougue</h3>' +
       '<table class="w-full"><thead><tr class="text-[10px] uppercase text-slate-400"><th class="pb-1 text-left">Check</th><th class="pb-1 text-right">Esperado</th><th class="pb-1 text-right">Obtido</th></tr></thead><tbody>' + checksHtml + '</tbody></table></div>' +
       '<div><h3 class="text-sm font-semibold mb-2">Por documento</h3>' +

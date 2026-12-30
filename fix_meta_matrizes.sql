@@ -46,12 +46,22 @@ begin
   select max(created_at) into v_atualizado from import_batches;
 
   select json_build_object(
-    'regionais', (select coalesce(json_agg(nome order by nome), '[]'::json) from regionais),
+    'regionais', (
+      select coalesce(json_agg(nome order by nome), '[]'::json)
+      from regionais r
+      where exists (select 1 from lancamentos l where l.regional_id = r.id)
+    ),
     'lojas', (
       select coalesce(json_agg(json_build_object('nome', j.nome, 'regional', r.nome) order by j.nome), '[]'::json)
       from lojas j join regionais r on r.id = j.regional_id
+      where exists (select 1 from lancamentos l where l.loja_id = j.id)
+        and j.nome !~* '^43[^a-z]*assis' and lower(j.nome) <> 'assis'
     ),
-    'deptos', (select coalesce(json_agg(nome order by nome), '[]'::json) from departamentos),
+    'deptos', (
+      select coalesce(json_agg(nome order by nome), '[]'::json)
+      from departamentos d
+      where exists (select 1 from lancamentos l where l.departamento_id = d.id)
+    ),
     'meses', (
       select coalesce(json_agg(m order by ord), '[]'::json)
       from (

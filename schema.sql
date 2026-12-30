@@ -493,13 +493,34 @@ $$;
 -- ------------------------------------------------------------
 create or replace function api_meta()
 returns json
-language sql
+language plpgsql
 stable
+set statement_timeout = '30s'
 as $$
+declare
+  v json;
+  v_atualizado timestamptz;
+begin
+  select max(created_at) into v_atualizado from import_batches;
+
   select json_build_object(
-    'regionais', (select coalesce(json_agg(nome order by nome), '[]'::json) from regionais),
-    'lojas', (select coalesce(json_agg(nome order by nome), '[]'::json) from lojas),
-    'deptos', (select coalesce(json_agg(nome order by nome), '[]'::json) from departamentos),
+    'regionais', (
+      select coalesce(json_agg(nome order by nome), '[]'::json)
+      from regionais r
+      where exists (select 1 from lancamentos l where l.regional_id = r.id)
+    ),
+    'lojas', (
+      select coalesce(json_agg(json_build_object('nome', j.nome, 'regional', r.nome) order by j.nome), '[]'::json)
+      from lojas j
+      join regionais r on r.id = j.regional_id
+      where exists (select 1 from lancamentos l where l.loja_id = j.id)
+        and j.nome !~* '^43[^a-z]*assis' and lower(j.nome) <> 'assis'
+    ),
+    'deptos', (
+      select coalesce(json_agg(nome order by nome), '[]'::json)
+      from departamentos d
+      where exists (select 1 from lancamentos l where l.departamento_id = d.id)
+    ),
     'meses', (
       select coalesce(json_agg(m order by ord), '[]'::json)
       from (
@@ -511,12 +532,16 @@ as $$
             else 99
           end as ord
         from lancamentos l
+        where l.mes is not null and l.mes <> ''
       ) x
     ),
     'data_min', (select min(data)::text from lancamentos),
     'data_max', (select max(data)::text from lancamentos),
-    'total', (select count(*) from lancamentos)
-  );
+    'total', (select count(*) from lancamentos),
+    'atualizado_em', coalesce(v_atualizado, (select max(data)::timestamptz from lancamentos))
+  ) into v;
+  return v;
+end;
 $$;
 
 -- ------------------------------------------------------------
@@ -771,8 +796,37 @@ begin
   if auth.uid() is null then
     raise exception 'Não autenticado';
   end if;
-  truncate table lancamentos restart identity;
+  truncate table lancamentos, produtos, lojas, departamentos, regionais
+    restart identity cascade;
 end;
 $$;
 revoke all on function admin_clear_lancamentos() from public;
 grant execute on function admin_clear_lancamentos() to authenticated;
+
+-- ------------------------------------------------------------------
+-- 4) Complementar: apagar somente os dias que vierem no arquivo
+-- A importacao sem "Substituir base inteira" chama esta funcao com
+-- as datas do arquivo, apaga os lancamentos desses dias e importa
+-- o arquivo. Os demais dias ficam. Reimportar o mesmo dia nao duplica.
+-- ------------------------------------------------------------------
+create or replace function admin_delete_lancamentos_datas(p_datas date[])
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Não autenticado';
+  end if;
+  delete from lancamentos where data = any(p_datas);
+  get diagnostics v_qtd = row_count;
+  return v_qtd;
+end;
+$$;
+
+revoke all on function admin_delete_lancamentos_datas(date[]) from public;
+grant execute on function admin_delete_lancamentos_datas(date[]) to authenticated;
+
