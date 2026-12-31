@@ -846,6 +846,14 @@
   if (el('btn-clear')) el('btn-clear').addEventListener('click', clearFilters);
   if (el('btn-export')) el('btn-export').addEventListener('click', exportCsv);
   if (el('sort-lojas')) el('sort-lojas').addEventListener('change', function () { renderLojas(cacheLojas); });
+  var deptoBox = el('f-depto-container');
+  if (deptoBox) deptoBox.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var d = e.deltaY;
+    if (e.deltaMode === 1) d *= 16;
+    else if (e.deltaMode === 2) d *= deptoBox.clientHeight;
+    deptoBox.scrollTop += d * 0.35;
+  }, { passive: false });
   if (el('sort-regionais')) el('sort-regionais').addEventListener('change', function () { renderRegionais(cacheRegionais); });
   if (el('sort-deptos')) el('sort-deptos').addEventListener('change', function () { renderDeptos(cacheDeptos); });
   if (el('top-n-faltas')) el('top-n-faltas').addEventListener('change', function () { refreshAll(); });
