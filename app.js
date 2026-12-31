@@ -255,17 +255,59 @@
     renderDeptoCheckboxes(META.deptos || []);
     fillLojasForRegional();
     if (el('f-regional')) el('f-regional').addEventListener('change', fillLojasForRegional);
+    if (el('f-grupo')) el('f-grupo').addEventListener('change', aplicarGrupo);
+  }
+
+  // Pereciveis, em ordem alfabetica; o restante e nao perecivel
+  var PERECIVEIS = ['acougue', 'flv', 'frios', 'padaria e confeitaria',
+    'pas congelados', 'pas refrigerados', 'peixaria', 'rotisserie'];
+  function normDepto(s) {
+    return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function isPerecivel(nome) { return PERECIVEIS.indexOf(normDepto(nome)) >= 0; }
+  function grupoDosDeptos(selecionados) {
+    var todos = Array.from(document.querySelectorAll('.f-depto-cb')).map(function (c) { return c.value; });
+    var pereciveis = todos.filter(isPerecivel);
+    var naoPereciveis = todos.filter(function (d) { return !isPerecivel(d); });
+    function igual(a, b) {
+      return a.length === b.length && a.every(function (d) { return b.indexOf(d) >= 0; });
+    }
+    if (igual(selecionados, pereciveis) && pereciveis.length) return 'P';
+    if (igual(selecionados, naoPereciveis) && naoPereciveis.length) return 'NP';
+    return '';
+  }
+  function syncGrupoSelect() {
+    var sel = el('f-grupo');
+    if (!sel) return;
+    var marcados = Array.from(document.querySelectorAll('.f-depto-cb:checked')).map(function (c) { return c.value; });
+    sel.value = grupoDosDeptos(marcados);
+  }
+  function aplicarGrupo() {
+    var grupo = el('f-grupo') ? el('f-grupo').value : '';
+    document.querySelectorAll('.f-depto-cb').forEach(function (c) {
+      c.checked = grupo === 'P' ? isPerecivel(c.value)
+        : grupo === 'NP' ? !isPerecivel(c.value)
+        : false;
+    });
   }
 
   function renderDeptoCheckboxes(list) {
     var box = el('f-depto-container');
     if (!box) return;
-    box.innerHTML = (list || []).map(function (d) {
+    var ordenados = (list || []).slice().sort(function (a, b) {
+      var na = typeof a === 'string' ? a : a.nome;
+      var nb = typeof b === 'string' ? b : b.nome;
+      return na.localeCompare(nb, 'pt-BR');
+    });
+    box.innerHTML = ordenados.map(function (d) {
       var name = typeof d === 'string' ? d : d.nome;
       return '<label class="flex items-center gap-2 text-sm text-slate-700 py-0.5 cursor-pointer">' +
         '<input type="checkbox" class="f-depto-cb rounded border-slate-300 text-brand-600" value="' + name + '" />' +
         '<span>' + name + '</span></label>';
     }).join('') || '<p class="text-xs text-slate-400">Nenhum departamento</p>';
+    box.querySelectorAll('.f-depto-cb').forEach(function (c) {
+      c.addEventListener('change', syncGrupoSelect);
+    });
   }
 
   function fillLojasForRegional() {
@@ -303,7 +345,7 @@
 
   function clearFilters() {
     filters = { regional: '', loja: '', depto: [], mes: '', tipo: '', natureza: '', produto: '', data_ini: null, data_fim: null };
-    ['f-regional','f-loja','f-mes','f-tipo','f-natureza'].forEach(function (id) {
+    ['f-regional','f-loja','f-grupo','f-mes','f-tipo','f-natureza'].forEach(function (id) {
       if (el(id)) el(id).value = '';
     });
     if (el('f-produto')) el('f-produto').value = '';
@@ -320,7 +362,12 @@
     var chips = [];
     if (filters.regional) chips.push({ k: 'regional', t: 'Regional: ' + filters.regional });
     if (filters.loja) chips.push({ k: 'loja', t: 'Loja: ' + filters.loja });
-    if (filters.depto && filters.depto.length) chips.push({ k: 'depto', t: 'Depto: ' + filters.depto.join(', ') });
+    if (filters.depto && filters.depto.length) {
+      var grupo = grupoDosDeptos(filters.depto);
+      chips.push({ k: 'depto', t: grupo === 'P' ? 'Perecíveis (' + filters.depto.length + ' deptos)'
+        : grupo === 'NP' ? 'Não Perecíveis (' + filters.depto.length + ' deptos)'
+        : 'Depto: ' + filters.depto.join(', ') });
+    }
     if (filters.mes) chips.push({ k: 'mes', t: 'Mês: ' + filters.mes });
     if (filters.tipo) chips.push({ k: 'tipo', t: 'Tipo: ' + tipoLabel(filters.tipo) });
     if (filters.natureza) chips.push({ k: 'natureza', t: 'Natureza: ' + filters.natureza });
@@ -335,6 +382,7 @@
         if (k === 'depto') {
           filters.depto = [];
           document.querySelectorAll('.f-depto-cb').forEach(function (c) { c.checked = false; });
+          if (el('f-grupo')) el('f-grupo').value = '';
         } else if (k === 'data_ini' || k === 'data_fim') {
           filters[k] = null;
           var dateId = k === 'data_ini' ? 'f-data-ini' : 'f-data-fim';
@@ -497,6 +545,7 @@
         document.querySelectorAll('.f-depto-cb').forEach(function (c) {
           c.checked = c.value === row.dataset.filterDepto;
         });
+        syncGrupoSelect();
         refreshAll();
       });
     });
