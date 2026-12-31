@@ -136,3 +136,6 @@ main table.matriz-table thead th.col-name{z-index:6;left:0}
 
 main table.matriz-table{border-collapse:separate;border-spacing:0}
 main table.matriz-table thead th{position:sticky!important;top:0!important;background:linear-gradient(var(--soft),var(--soft)),var(--paper)!important}
+
+/* desktop sem rolagem lateral: nome nao precisa grudar na lateral e cobrir o titulo */
+@media(min-width:1024px){main table.matriz-table tbody td.col-name,main table.matriz-table tbody tr:last-child td:first-child{position:static!important}}
