@@ -675,10 +675,10 @@
 
     var meses = (data && data.meses) || [];
     var linhas = (data && data.linhas) || [];
-    head.innerHTML = '<th class="pb-2 font-medium pl-1 text-left sticky left-0 bg-white z-10 col-name">Loja</th>' +
+    head.innerHTML = '<th class="pb-2 font-medium pl-1 text-left sticky top-0 left-0 bg-white z-20 col-name">Loja</th>' +
       meses.map(function (m) {
         var label = m ? (m.charAt(0).toUpperCase() + m.slice(1)) : m;
-        return '<th class="pb-2 font-medium text-center px-1.5 whitespace-nowrap col-val">' + label + '</th>';
+        return '<th class="pb-2 font-medium text-center px-1.5 whitespace-nowrap sticky top-0 bg-white z-10 col-val">' + label + '</th>';
       }).join('');
 
     if (!linhas.length) {
@@ -719,10 +719,10 @@
 
     var meses = (data && data.meses) || [];
     var linhas = (data && data.linhas) || [];
-    head.innerHTML = '<th class="pb-2 font-medium pl-1 text-left sticky left-0 bg-white z-10 col-name">Departamento</th>' +
+    head.innerHTML = '<th class="pb-2 font-medium pl-1 text-left sticky top-0 left-0 bg-white z-20 col-name">Departamento</th>' +
       meses.map(function (m) {
         var label = m ? (m.charAt(0).toUpperCase() + m.slice(1)) : m;
-        return '<th class="pb-2 font-medium text-center px-1.5 whitespace-nowrap col-val">' + label + '</th>';
+        return '<th class="pb-2 font-medium text-center px-1.5 whitespace-nowrap sticky top-0 bg-white z-10 col-val">' + label + '</th>';
       }).join('');
 
     if (!linhas.length) {
