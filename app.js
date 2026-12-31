@@ -103,7 +103,7 @@
     return 'text-slate-600';
   }
   function tipoLabel(cod) {
-    return cod === 'N' ? 'Ajustes' : cod === 'T' ? 'TOP20' : cod === 'I' ? 'Inv. Dept.' : cod;
+    return cod === 'N' ? 'Ajustes' : cod === 'T' ? 'TOP20/ Ajuste Negativos' : cod === 'I' ? 'Inv. Dept.' : cod;
   }
   function el(id) { return document.getElementById(id); }
 
@@ -578,7 +578,7 @@
     var labels = meses.map(function (m) { return m.mes; });
     var key = evolTipo === 'ALL' ? 'total' : evolTipo;
     var data = meses.map(function (m) { return Number(m[key]) || 0; });
-    var label = evolTipo === 'ALL' ? 'Total' : evolTipo === 'N' ? 'Ajustes' : evolTipo === 'T' ? 'TOP20' : 'Inv. Dept.';
+    var label = evolTipo === 'ALL' ? 'Total' : evolTipo === 'N' ? 'Ajustes' : evolTipo === 'T' ? 'TOP20/Aj.Neg.' : 'Inv. Dept.';
 
     if (chartEvol) chartEvol.destroy();
     chartEvol = new Chart(canvas.getContext('2d'), {
@@ -769,7 +769,7 @@
       '<thead><tr class="text-[10px] text-slate-400 uppercase">' +
       '<th class="pb-2 font-medium col-name">' + nameLabel + '</th>' +
       '<th class="pb-2 font-medium col-val">Ajustes</th>' +
-      '<th class="pb-2 font-medium col-val">TOP20</th>' +
+      '<th class="pb-2 font-medium col-val">TOP20/Aj.Neg.</th>' +
       '<th class="pb-2 font-medium col-val">Inv.</th>' +
       '<th class="pb-2 font-medium col-val">Total</th>' +
       '</tr></thead><tbody>' +
@@ -809,7 +809,7 @@
 
   function exportCsv() {
     var rows = [];
-    rows.push(['Tipo', 'Nome', 'Ajustes', 'TOP20', 'Inv', 'Total'].join(';'));
+    rows.push(['Tipo', 'Nome', 'Ajustes', 'TOP20/Aj.Neg.', 'Inv', 'Total'].join(';'));
     function add(tipo, list, key) {
       (list || []).forEach(function (r) {
         rows.push([tipo, r[key], r.N, r.T, r.I, r.total].join(';'));
