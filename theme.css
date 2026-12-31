@@ -124,3 +124,7 @@ main .scrollbar-thin::-webkit-scrollbar{width:0;height:0;display:none}
 .drawer .scrollbar-thin::-webkit-scrollbar-thumb,#modal .scrollbar-thin::-webkit-scrollbar-thumb,#list-modal .scrollbar-thin::-webkit-scrollbar-thumb{background:var(--field);border-radius:99px}
 /* lista de departamentos dos filtros: mais alta e contida */
 #f-depto-container{max-height:224px;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px;padding:6px}
+
+/* correcao: meses dividindo a largura restante por igual */
+main table.matriz-table th.col-val,main table.matriz-table td.col-val{width:6.66%!important}
+main table.matriz-table td.col-val,main table.matriz-table tbody tr:last-child td:not(:first-child){font-size:.7rem;padding:6px 3px;letter-spacing:-.02em}
