@@ -128,3 +128,8 @@ main .scrollbar-thin::-webkit-scrollbar{width:0;height:0;display:none}
 /* correcao: meses dividindo a largura restante por igual */
 main table.matriz-table th.col-val,main table.matriz-table td.col-val{width:6.66%!important}
 main table.matriz-table td.col-val,main table.matriz-table tbody tr:last-child td:not(:first-child){font-size:.7rem;padding:6px 3px;letter-spacing:-.02em}
+
+/* cabecalho fixo ao rolar dentro do card, sem linhas passando por tras */
+#matriz-wrap,#matriz-depto-wrap{padding-top:0}
+main table.rank-table thead th,main table.matriz-table thead th{position:sticky;top:0;z-index:5;background:linear-gradient(var(--soft),var(--soft)),var(--paper);box-shadow:inset 0 -1px 0 var(--line)}
+main table.matriz-table thead th.col-name{z-index:6;left:0}
