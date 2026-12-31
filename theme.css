@@ -152,3 +152,8 @@ main table.matriz-table thead th{position:sticky!important;top:0!important;backg
 #list-modal table.matriz-table thead th{position:sticky!important;top:0!important;z-index:5;background:linear-gradient(var(--soft),var(--soft)),var(--paper)!important;box-shadow:inset 0 -1px 0 var(--line)}
 #list-modal table.matriz-table tbody tr:last-child{background:var(--soft);box-shadow:inset 0 2px 0 var(--acc)}
 @media(min-width:1024px){#list-modal table.matriz-table tbody td.col-name,#list-modal table.matriz-table tbody tr:last-child td:first-child{position:static!important}}
+
+/* Ver tudo: uma rolagem so, cabecalho colado no topo sem faixa acima */
+#list-modal-body{padding-top:0}
+#list-modal-body>div{max-height:none!important;overflow:visible!important;padding-top:0!important}
+#list-modal table.rank-table thead th{position:sticky!important;top:0!important;z-index:5;background:linear-gradient(var(--soft),var(--soft)),var(--paper)!important;box-shadow:inset 0 -1px 0 var(--line)}
